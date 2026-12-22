@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teste de Realidade Aumentada</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { font-family: system-ui, sans-serif; background: #0d1b14; color: #fff; display: flex; flex-direction: column; }
+  header { padding: 16px; text-align: center; }
+  h1 { font-size: 1.2rem; }
+  p { font-size: .9rem; opacity: .75; margin-top: 4px; }
+  model-viewer { flex: 1; width: 100%; min-height: 0; }
+  nav { display: flex; gap: 8px; justify-content: center; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+  button { font: inherit; border: 0; border-radius: 999px; padding: 12px 20px; cursor: pointer; }
+  nav button { background: #1f3a2c; color: #fff; }
+  nav button[aria-pressed="true"] { background: #7ee2a8; color: #0d1b14; }
+  #ar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: #ffc83d; color: #222; font-weight: 700; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Teste de Realidade Aumentada</h1>
+  <p id="aviso">Gire o modelo com o dedo. No celular, toque em "Ver na câmera".</p>
+</header>
+
+<model-viewer id="mv" ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor"
+  camera-controls autoplay shadow-intensity="1" touch-action="pan-y">
+  <button slot="ar-button" id="ar">📷 Ver na câmera</button>
+</model-viewer>
+
+<nav>
+  <button data-m="astronauta">Astronauta</button>
+  <button data-m="robo">Robô animado</button>
+</nav>
+
+<script type="module">
+  // Para trocar pelo dinossauro: coloque o .glb (Android) e o .usdz (iPhone) aqui.
+  const base = 'https://modelviewer.dev/shared-assets/models/';
+  const modelos = {
+    astronauta: { glb: base + 'Astronaut.glb', usdz: base + 'Astronaut.usdz' },
+    robo:       { glb: base + 'RobotExpressive.glb', animacao: 'Walking' }
+  };
+  const mv = document.getElementById('mv');
+  const botoes = document.querySelectorAll('nav button');
+
+  function escolher(nome) {
+    const m = modelos[nome];
+    m.usdz ? mv.setAttribute('ios-src', m.usdz) : mv.removeAttribute('ios-src');
+    m.animacao ? mv.setAttribute('animation-name', m.animacao) : mv.removeAttribute('animation-name');
+    mv.src = m.glb;
+    mv.alt = nome;
+    botoes.forEach(b => b.setAttribute('aria-pressed', b.dataset.m === nome));
+  }
+  botoes.forEach(b => b.onclick = () => escolher(b.dataset.m));
+  escolher('robo');
+</script>
+</body>
+</html>
