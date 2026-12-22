@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Encontre o robô</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0d1b14;
+    color: #fff;
+    text-align: center;
+    overflow: hidden;
+  }
+  canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  #tela {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  #tela.modo-inicio {
+    background: #0d1b14;
+    overflow-y: auto;
+    padding: calc(28px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  }
+  #inicio {
+    margin: auto;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.15;
+    color: #7ee2a8;
+  }
+  .subtitulo {
+    font-size: 1.05rem;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.88);
+    max-width: 34ch;
+  }
+  .status-inicio {
+    font-size: 0.95rem;
+    color: #ffc83d;
+    min-height: 1.3em;
+  }
+  button, a.btn {
+    font: inherit;
+    font-weight: 700;
+    border: 0;
+    border-radius: 999px;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 12px 24px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    touch-action: manipulation;
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .btn-principal {
+    background: #ffc83d;
+    color: #0d1b14;
+    font-size: 1.15rem;
+    min-height: 56px;
+    padding: 16px 36px;
+  }
+  .btn-verde {
+    background: #7ee2a8;
+    color: #0d1b14;
+    font-size: 1.15rem;
+    min-height: 56px;
+    padding: 16px 40px;
+  }
+  .btn-escuro {
+    background: rgba(13, 27, 20, 0.78);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 10px 18px;
+    font-size: 0.95rem;
+  }
+
+  /* Fallback model-viewer */
+  #fallback {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  model-viewer {
+    width: 100%;
+    height: 52vh;
+    min-height: 280px;
+    max-height: 460px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.05);
+    --poster-color: transparent;
+  }
+  model-viewer button[slot="ar-button"] {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  /* Galeria na tela inicial */
+  #galeria-secao {
+    width: 100%;
+    margin-top: 12px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(126, 226, 168, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #galeria-secao h2 {
+    font-size: 1.25rem;
+    color: #7ee2a8;
+  }
+  .aviso-fotos {
+    font-size: 0.88rem;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  #galeria {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+  .card-foto {
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 14px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card-foto img {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: 10px;
+    background: #000;
+  }
+  .acoes-foto {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .acoes-foto button {
+    width: 100%;
+    font-size: 0.9rem;
+    padding: 10px 12px;
+  }
+  .btn-salvar { background: #7ee2a8; color: #0d1b14; }
+  .btn-compartilhar { background: #ffc83d; color: #0d1b14; }
+
+  /* HUD durante a sessão AR */
+  #hud {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  #hud button, #hud input, #hud label { pointer-events: auto; }
+  .topo {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  #sair { margin-left: auto; }
+  #aviso {
+    flex: 1;
+    background: rgba(13, 27, 20, 0.78);
+    border: 1px solid rgba(126, 226, 168, 0.35);
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 0.96rem;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .rodape {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  /* Controle discreto de tamanho */
+  #controle-tamanho {
+    width: min(320px, 92%);
+    background: rgba(13, 27, 20, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.85rem;
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .linha-tamanho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #rotulo-tamanho { color: #7ee2a8; font-weight: 700; }
+  #tamanho {
+    width: 100%;
+    height: 32px;
+    accent-color: #7ee2a8;
+  }
+
+  /* Barra da câmera (fixado) */
+  #barra-fixado {
+    width: 100%;
+    max-width: 440px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+  }
+  .celula-esq { justify-self: start; }
+  .celula-centro { justify-self: center; }
+  .celula-dir { justify-self: end; }
+  #miniatura {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    object-fit: cover;
+    border: 2px solid #7ee2a8;
+    background: #000;
+    display: block;
+  }
+  #disparo {
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    padding: 0;
+    background: #fff;
+    border: 5px solid #ffc83d;
+    box-shadow: 0 0 0 4px rgba(13, 27, 20, 0.55);
+  }
+  #disparo:active { transform: scale(0.93); }
+
+  /* Clarão da foto */
+  #clarao {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #clarao.ativo {
+    animation: flashFoto 260ms ease-out;
+  }
+  @keyframes flashFoto {
+    0% { opacity: 0.92; }
+    100% { opacity: 0; }
+  }
+
+  [hidden] { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="tela" class="modo-inicio">
+  <section id="inicio">
+    <h1>Encontre o robô</h1>
+    <p id="frase-inicio" class="subtitulo">Coloque o robô no chão em tamanho real e tire fotos em realidade aumentada.</p>
+    <p id="status-inicio" class="status-inicio">Carregando o robô...</p>
+    <button id="comecar" class="btn-principal" disabled>Começar</button>
+
+    <div id="fallback" hidden>
+      <model-viewer
+        src="https://modelviewer.dev/shared-assets/models/RobotExpressive.glb"
+        alt="Robô em realidade aumentada"
+        ar
+        ar-modes="scene-viewer quick-look"
+        ar-placement="floor"
+        camera-controls
+        autoplay
+        animation-name="Idle"
+        scale="0.38 0.38 0.38">
+        <button slot="ar-button" class="btn-principal">Começar</button>
+      </model-viewer>
+    </div>
+
+    <div id="galeria-secao" hidden>
+      <h2>Suas fotos</h2>
+      <p class="aviso-fotos">As fotos ficam só nesta página e somem quando você fechar o navegador.</p>
+      <div id="galeria"></div>
+    </div>
+  </section>
+
+  <section id="hud" hidden>
+    <div class="topo">
+      <p id="aviso" hidden></p>
+      <button id="sair" class="btn-escuro">Sair</button>
+    </div>
+
+    <div class="rodape">
+      <button id="ok" class="btn-verde" hidden disabled>OK</button>
+
+      <label id="controle-tamanho" hidden>
+        <span class="linha-tamanho">
+          <span>Tamanho</span>
+          <span id="rotulo-tamanho">Tamanho real</span>
+        </span>
+        <input id="tamanho" type="range" min="50" max="200" step="5" value="100" aria-label="Tamanho do robô">
+      </label>
+
+      <div id="barra-fixado" hidden>
+        <div class="celula-esq">
+          <img id="miniatura" alt="Última foto tirada" hidden>
+        </div>
+        <div class="celula-centro">
+          <button id="disparo" aria-label="Tirar foto"></button>
+        </div>
+        <div class="celula-dir">
+          <button id="mudar" class="btn-escuro">Mudar lugar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="clarao" aria-hidden="true"></div>
+</div>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+  const MODELO = 'https://modelviewer.dev/shared-assets/models/RobotExpressive.glb';
+  const ANIMACAO = 'Idle';
+  const ALTURA_REAL = 1.7;
+  // Mude para true caso algum celular entregue a imagem da câmera de cabeça para baixo.
+  const INVERTER_FUNDO = false;
+
+  const $ = id => document.getElementById(id);
+  const telaEl = $('tela');
+  const inicioEl = $('inicio');
+  const hudEl = $('hud');
+  const fraseInicio = $('frase-inicio');
+  const statusInicio = $('status-inicio');
+  const btnComecar = $('comecar');
+  const fallbackEl = $('fallback');
+  const galeriaSecao = $('galeria-secao');
+  const galeriaEl = $('galeria');
+  const avisoEl = $('aviso');
+  const btnSair = $('sair');
+  const btnOk = $('ok');
+  const controleTamanho = $('controle-tamanho');
+  const inputTamanho = $('tamanho');
+  const rotuloTamanho = $('rotulo-tamanho');
+  const barraFixado = $('barra-fixado');
+  const miniaturaEl = $('miniatura');
+  const btnDisparo = $('disparo');
+  const btnMudar = $('mudar');
+  const claraoEl = $('clarao');
+
+  let renderer = null;
+  let cena = null;
+  let camera = null;
+  let boneco = null;
+  let mira = null;
+  const relogio = new THREE.Clock();
+
+  let estado = 'inicio'; // inicio | procurando | fixado
+  let sessaoAtual = null;
+  let fonte = null;
+  let ancora = null;
+  let idFixacao = 0;
+  let pedirFixar = false;
+  let pedirFoto = false;
+  let alturaOriginal = 1;
+  let mixer = null;
+  let inicioCrescimento = 0;
+  let timerAviso = 0;
+  let avisoTemporarioAtivo = false;
+  let rastreamentoPerdido = false;
+  const fotos = [];
+
+  for (const el of [btnSair, btnOk, btnDisparo, btnMudar, inputTamanho, controleTamanho]) {
+    el.addEventListener('beforexrselect', e => e.preventDefault());
+  }
+
+  function atualizarRotuloTamanho() {
+    const pct = Number(inputTamanho.value);
+    rotuloTamanho.textContent = pct === 100 ? 'Tamanho real' : `${pct}%`;
+  }
+  inputTamanho.addEventListener('input', () => {
+    atualizarRotuloTamanho();
+    atualizarEscalaRobo();
+  });
+
+  function mostrarAviso(texto) {
+    avisoEl.textContent = texto;
+    avisoEl.hidden = !texto;
+  }
+
+  function mostrarAvisoTemporario(texto, duracao = 4000) {
+    clearTimeout(timerAviso);
+    avisoTemporarioAtivo = true;
+    mostrarAviso(texto);
+    timerAviso = setTimeout(() => {
+      avisoTemporarioAtivo = false;
+      if (estado === 'fixado' && !rastreamentoPerdido) {
+        mostrarAviso('');
+      }
+    }, duracao);
+  }
+
+  function atualizarInterface() {
+    const naCamera = estado !== 'inicio';
+    telaEl.classList.toggle('modo-inicio', !naCamera);
+    inicioEl.hidden = naCamera;
+    hudEl.hidden = !naCamera;
+    if (renderer) renderer.domElement.hidden = !naCamera;
+    document.body.style.background = naCamera ? 'transparent' : '#0d1b14';
+
+    btnOk.hidden = estado !== 'procurando';
+    controleTamanho.hidden = estado !== 'fixado';
+    barraFixado.hidden = estado !== 'fixado';
+
+    if (estado === 'inicio') {
+      renderizarGaleria();
+    } else if (estado === 'procurando') {
+      btnOk.disabled = true;
+      mostrarAviso('Mova o celular devagar e aponte para o chão');
+    } else if (estado === 'fixado' && !avisoTemporarioAtivo && !rastreamentoPerdido) {
+      mostrarAviso('');
+    }
+  }
+
+  function baixarFoto(url, nome) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nome;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function renderizarGaleria() {
+    galeriaSecao.hidden = fotos.length === 0;
+    galeriaEl.innerHTML = '';
+    for (const item of fotos) {
+      const card = document.createElement('div');
+      card.className = 'card-foto';
+
+      const img = document.createElement('img');
+      img.src = item.url;
+      img.alt = 'Foto com o robô';
+
+      const acoes = document.createElement('div');
+      acoes.className = 'acoes-foto';
+
+      const btnSalvar = document.createElement('button');
+      btnSalvar.className = 'btn-salvar';
+      btnSalvar.textContent = 'Salvar';
+      btnSalvar.onclick = () => baixarFoto(item.url, item.nome);
+      acoes.appendChild(btnSalvar);
+
+      if (navigator.canShare?.({ files: [item.arquivo] })) {
+        const btnComp = document.createElement('button');
+        btnComp.className = 'btn-compartilhar';
+        btnComp.textContent = 'Compartilhar';
+        btnComp.onclick = () => {
+          navigator.share({ files: [item.arquivo], title: 'Foto do robô' }).catch(() => {});
+        };
+        acoes.appendChild(btnComp);
+      }
+
+      card.append(img, acoes);
+      galeriaEl.appendChild(card);
+    }
+  }
+
+  function gerarNomeFoto() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return `robo-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+  }
+
+  function dispararClarao() {
+    claraoEl.classList.remove('ativo');
+    void claraoEl.offsetWidth;
+    claraoEl.classList.add('ativo');
+  }
+
+  function criarTexturaSombra() {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function atualizarEscalaRobo() {
+    if (!boneco || estado !== 'fixado') return;
+    const t = Math.min(1, (performance.now() - inicioCrescimento) / 400);
+    const progresso = 1 - Math.pow(1 - t, 3);
+    const fator = Number(inputTamanho.value) / 100;
+    const escalaFinal = (ALTURA_REAL * fator) / alturaOriginal;
+    boneco.scale.setScalar(Math.max(0.0001, escalaFinal * progresso));
+  }
+
+  function limparAncora() {
+    try { ancora?.delete(); } catch {}
+    ancora = null;
+  }
+
+  function fixarRobo(toque, pose, viewerPose) {
+    estado = 'fixado';
+    idFixacao++;
+    const fixacaoAtual = idFixacao;
+    mira.visible = false;
+
+    boneco.position.set(
+      pose.transform.position.x,
+      pose.transform.position.y,
+      pose.transform.position.z
+    );
+    const camPos = viewerPose.transform.position;
+    boneco.rotation.set(0, Math.atan2(camPos.x - boneco.position.x, camPos.z - boneco.position.z), 0);
+
+    inicioCrescimento = performance.now();
+    boneco.scale.setScalar(0.0001);
+    boneco.visible = true;
+    atualizarInterface();
+
+    limparAncora();
+    toque.createAnchor?.().then(a => {
+      if (estado === 'fixado' && idFixacao === fixacaoAtual) {
+        ancora = a;
+      } else {
+        try { a.delete(); } catch {}
+      }
+    }).catch(() => {});
+  }
+
+  function capturarFoto(viewerPose) {
+    const recursos = sessaoAtual?.enabledFeatures;
+    const cameraLiberada = recursos
+      ? (typeof recursos.has === 'function' ? recursos.has('camera-access') : [...recursos].includes('camera-access'))
+      : false;
+
+    if (!cameraLiberada) {
+      mostrarAvisoTemporario('Este celular não liberou a foto pelo site. Use a captura de tela.');
+      return;
+    }
+    if (!viewerPose) {
+      mostrarAvisoTemporario('O celular perdeu o ambiente. Aponte para o chão, num lugar claro');
+      return;
+    }
+    const view = viewerPose.views?.find(v => v.camera);
+    if (!view?.camera) {
+      mostrarAvisoTemporario('Este celular não liberou a foto pelo site. Use a captura de tela.');
+      return;
+    }
+
+    const texCamera = renderer.xr.getCameraTexture(view.camera);
+    const w = view.camera.width;
+    const h = view.camera.height;
+    if (!texCamera || !w || !h) {
+      mostrarAvisoTemporario('Não foi possível capturar a imagem da câmera.');
+      return;
+    }
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevXrEnabled = renderer.xr.enabled;
+    const prevClearColor = new THREE.Color();
+    renderer.getClearColor(prevClearColor);
+    const prevClearAlpha = renderer.getClearAlpha();
+
+    let rtCena = null;
+    let rtFinal = null;
+    let geoQuad = null;
+    let matComp = null;
+
+    try {
+      renderer.xr.enabled = false;
+
+      // Passo 1: renderiza a cena 3D em linear com alfa pré-multiplicado
+      rtCena = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.HalfFloatType,
+        samples: 4
+      });
+
+      const camFoto = new THREE.PerspectiveCamera();
+      camFoto.matrixAutoUpdate = false;
+      camFoto.matrixWorldAutoUpdate = false;
+      camFoto.matrixWorld.fromArray(view.transform.matrix);
+      camFoto.matrixWorldInverse.copy(camFoto.matrixWorld).invert();
+      camFoto.projectionMatrix.fromArray(view.projectionMatrix);
+      camFoto.projectionMatrixInverse.copy(camFoto.projectionMatrix).invert();
+
+      renderer.setRenderTarget(rtCena);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(cena, camFoto);
+
+      // Passo 2: compõe robô (convertido para sRGB) sobre a câmera real (já em sRGB)
+      rtFinal = new THREE.WebGLRenderTarget(w, h, {
+        type: THREE.UnsignedByteType,
+        depthBuffer: false
+      });
+
+      geoQuad = new THREE.PlaneGeometry(2, 2);
+      matComp = new THREE.ShaderMaterial({
+        toneMapped: false,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+          uFundo: { value: texCamera },
+          uRobo: { value: rtCena.texture },
+          uInverterFundo: { value: INVERTER_FUNDO }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uFundo;
+          uniform sampler2D uRobo;
+          uniform bool uInverterFundo;
+          varying vec2 vUv;
+
+          vec3 converterLinearParaSRGB(vec3 c) {
+            vec3 x = clamp(c, 0.0, 1.0);
+            vec3 baixo = x * 12.92;
+            vec3 alto = 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055;
+            return mix(baixo, alto, step(vec3(0.0031308), x));
+          }
+
+          void main() {
+            vec2 uvFundo = uInverterFundo ? vec2(vUv.x, 1.0 - vUv.y) : vUv;
+            vec4 fundo = texture2D(uFundo, uvFundo);
+            vec4 robo = texture2D(uRobo, vUv);
+            float a = robo.a;
+            vec3 cor = a > 0.0 ? converterLinearParaSRGB(robo.rgb / a) : vec3(0.0);
+            gl_FragColor = vec4(cor * a + fundo.rgb * (1.0 - a), 1.0);
+          }
+        `
+      });
+
+      const cenaComp = new THREE.Scene();
+      const camComp = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      cenaComp.add(new THREE.Mesh(geoQuad, matComp));
+
+      renderer.setRenderTarget(rtFinal);
+      renderer.clear();
+      renderer.render(cenaComp, camComp);
+
+      const pixels = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(rtFinal, 0, 0, w, h, pixels);
+
+      const canvas2d = document.createElement('canvas');
+      canvas2d.width = w;
+      canvas2d.height = h;
+      const ctx = canvas2d.getContext('2d');
+      const imgData = ctx.createImageData(w, h);
+      const bytesLinha = w * 4;
+      for (let y = 0; y < h; y++) {
+        const origem = (h - 1 - y) * bytesLinha;
+        imgData.data.set(pixels.subarray(origem, origem + bytesLinha), y * bytesLinha);
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      dispararClarao();
+      canvas2d.toBlob(blob => {
+        if (!blob) {
+          mostrarAvisoTemporario('Não foi possível salvar a foto.');
+          return;
+        }
+        const nome = gerarNomeFoto();
+        const arquivo = new File([blob], nome, { type: 'image/jpeg' });
+        const url = URL.createObjectURL(blob);
+        fotos.unshift({ arquivo, url, nome });
+        miniaturaEl.src = url;
+        miniaturaEl.hidden = false;
+        baixarFoto(url, nome);
+        mostrarAvisoTemporario('Foto enviada para os downloads do celular');
+      }, 'image/jpeg', 0.92);
+    } catch (err) {
+      mostrarAvisoTemporario('Não foi possível tirar a foto.');
+    } finally {
+      renderer.setRenderTarget(prevTarget);
+      renderer.setClearColor(prevClearColor, prevClearAlpha);
+      renderer.xr.enabled = prevXrEnabled;
+      rtCena?.dispose();
+      rtFinal?.dispose();
+      matComp?.dispose();
+      geoQuad?.dispose();
+    }
+  }
+
+  function iniciarWebXR() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(devicePixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.xr.enabled = true;
+    renderer.domElement.hidden = true;
+    document.body.prepend(renderer.domElement);
+
+    cena = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 100);
+    cena.add(new THREE.HemisphereLight(0xffffff, 0x667766, 2.6));
+    const luzSol = new THREE.DirectionalLight(0xffffff, 1.2);
+    luzSol.position.set(1.5, 4, 2);
+    cena.add(luzSol);
+
+    boneco = new THREE.Group();
+    boneco.visible = false;
+    cena.add(boneco);
+
+    // Círculo verde (anel + disco translúcido, ~0,6 m de diâmetro)
+    mira = new THREE.Group();
+    const anel = new THREE.Mesh(
+      new THREE.RingGeometry(0.26, 0.30, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x7ee2a8, side: THREE.DoubleSide })
+    );
+    const disco = new THREE.Mesh(
+      new THREE.CircleGeometry(0.26, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x7ee2a8, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+    );
+    mira.add(anel, disco);
+    mira.matrixAutoUpdate = false;
+    mira.visible = false;
+    cena.add(mira);
+
+    window.addEventListener('resize', () => {
+      if (renderer.xr.isPresenting) return;
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    new GLTFLoader().load(MODELO, gltf => {
+      const caixa = new THREE.Box3().setFromObject(gltf.scene);
+      alturaOriginal = caixa.max.y - caixa.min.y;
+      gltf.scene.position.y = -caixa.min.y;
+      boneco.add(gltf.scene);
+
+      const largura = Math.max(caixa.max.x - caixa.min.x, caixa.max.z - caixa.min.z);
+      const sombra = new THREE.Mesh(
+        new THREE.CircleGeometry(largura * 0.65, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: criarTexturaSombra(), transparent: true, depthWrite: false })
+      );
+      sombra.position.y = 0.003;
+      boneco.add(sombra);
+
+      const clip = THREE.AnimationClip.findByName(gltf.animations, ANIMACAO);
+      if (clip) {
+        mixer = new THREE.AnimationMixer(gltf.scene);
+        mixer.clipAction(clip).play();
+      }
+      btnComecar.disabled = false;
+      statusInicio.textContent = '';
+    }, undefined, () => {
+      statusInicio.textContent = 'Não foi possível carregar o robô. Recarregue a página.';
+    });
+
+    btnComecar.onclick = async () => {
+      statusInicio.textContent = '';
+      try {
+        const sessao = await navigator.xr.requestSession('immersive-ar', {
+          requiredFeatures: ['hit-test', 'dom-overlay'],
+          optionalFeatures: ['anchors', 'camera-access'],
+          domOverlay: { root: telaEl }
+        });
+        sessaoAtual = sessao;
+        renderer.xr.setReferenceSpaceType('local');
+        await renderer.xr.setSession(sessao);
+
+        inputTamanho.value = '100';
+        atualizarRotuloTamanho();
+        if (fotos.length > 0) {
+          miniaturaEl.src = fotos[0].url;
+          miniaturaEl.hidden = false;
+        } else {
+          miniaturaEl.hidden = true;
+        }
+
+        estado = 'procurando';
+        pedirFixar = false;
+        pedirFoto = false;
+        rastreamentoPerdido = false;
+        avisoTemporarioAtivo = false;
+        clearTimeout(timerAviso);
+        boneco.visible = false;
+        mira.visible = false;
+        atualizarInterface();
+
+        sessao.addEventListener('end', () => {
+          try { fonte?.cancel?.(); } catch {}
+          fonte = null;
+          limparAncora();
+          sessaoAtual = null;
+          idFixacao++;
+          estado = 'inicio';
+          pedirFixar = false;
+          pedirFoto = false;
+          rastreamentoPerdido = false;
+          avisoTemporarioAtivo = false;
+          clearTimeout(timerAviso);
+          boneco.visible = false;
+          mira.visible = false;
+          atualizarInterface();
+        });
+
+        const visor = await sessao.requestReferenceSpace('viewer');
+        fonte = await sessao.requestHitTestSource({ space: visor });
+      } catch (e) {
+        if (sessaoAtual) {
+          sessaoAtual.end().catch(() => {});
+        }
+        statusInicio.textContent = 'A câmera não abriu: ' + e.message;
+      }
+    };
+
+    btnOk.onclick = () => {
+      if (estado === 'procurando' && !btnOk.disabled) {
+        pedirFixar = true;
+      }
+    };
+
+    btnMudar.onclick = () => {
+      if (estado !== 'fixado') return;
+      limparAncora();
+      idFixacao++;
+      pedirFixar = false;
+      pedirFoto = false;
+      avisoTemporarioAtivo = false;
+      clearTimeout(timerAviso);
+      boneco.visible = false;
+      mira.visible = false;
+      estado = 'procurando';
+      atualizarInterface();
+    };
+
+    btnDisparo.onclick = () => {
+      if (estado === 'fixado') {
+        pedirFoto = true;
+      }
+    };
+
+    btnSair.onclick = () => {
+      sessaoAtual?.end();
+    };
+
+    renderer.setAnimationLoop((_, frame) => {
+      mixer?.update(relogio.getDelta());
+
+      let viewerPose = null;
+
+      if (frame && sessaoAtual) {
+        const espaco = renderer.xr.getReferenceSpace();
+        viewerPose = espaco ? frame.getViewerPose(espaco) : null;
+        const perdido = !viewerPose || viewerPose.emulatedPosition === true;
+
+        if (perdido) {
+          rastreamentoPerdido = true;
+          if (estado === 'procurando') {
+            mira.visible = false;
+            btnOk.disabled = true;
+          }
+          mostrarAviso('O celular perdeu o ambiente. Aponte para o chão, num lugar claro');
+        } else {
+          if (rastreamentoPerdido) {
+            rastreamentoPerdido = false;
+            if (estado === 'fixado' && !avisoTemporarioAtivo) {
+              mostrarAviso('');
+            }
+          }
+
+          if (estado === 'procurando' && fonte) {
+            const toque = frame.getHitTestResults(fonte)[0];
+            const pose = toque?.getPose(espaco);
+            const horizontal = !!pose && pose.transform.matrix[5] > 0.9;
+
+            mira.visible = horizontal;
+            btnOk.disabled = !horizontal;
+
+            if (horizontal) {
+              mira.matrix.fromArray(pose.transform.matrix);
+              mostrarAviso('Escolha o lugar e toque em OK');
+              if (pedirFixar) {
+                pedirFixar = false;
+                fixarRobo(toque, pose, viewerPose);
+              }
+            } else {
+              mostrarAviso('Mova o celular devagar e aponte para o chão');
+            }
+          } else if (estado === 'fixado') {
+            if (ancora) {
+              const poseAncora = frame.getPose(ancora.anchorSpace, espaco);
+              if (poseAncora) {
+                boneco.position.copy(poseAncora.transform.position);
+              }
+            }
+            atualizarEscalaRobo();
+          }
+        }
+      }
+
+      renderer.render(cena, camera);
+
+      if (pedirFoto) {
+        pedirFoto = false;
+        if (frame && sessaoAtual && estado === 'fixado') {
+          capturarFoto(viewerPose);
+        }
+      }
+    });
+  }
+
+  // Verifica suporte a WebXR AR antes de montar a cena 3D
+  const temAR = await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false);
+
+  if (!temAR) {
+    btnComecar.hidden = true;
+    statusInicio.hidden = true;
+    fallbackEl.hidden = false;
+
+    const ehIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ehCelular = ehIOS || /Android|Mobi/i.test(navigator.userAgent);
+
+    fraseInicio.textContent = ehCelular
+      ? 'Toque em Começar, posicione o robô e use o botão de foto da própria câmera de AR.'
+      : 'Abra esta página no celular.';
+
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js';
+    document.head.appendChild(script);
+  } else {
+    iniciarWebXR();
+  }
+</script>
+</body>
+</html>
