@@ -54,6 +54,16 @@
     mv.alt = nome;
     botoes.forEach(b => b.setAttribute('aria-pressed', b.dataset.m === nome));
   }
+  // Diz na tela se este navegador consegue abrir a câmera.
+  const aviso = document.getElementById('aviso');
+  mv.addEventListener('load', () => {
+    aviso.textContent = mv.canActivateAR
+      ? 'Toque no botão amarelo "Ver na câmera". Girar aqui com o dedo ainda não é a câmera.'
+      : 'Este navegador não liberou a câmera. Abra no Chrome (Android) ou Safari (iPhone).';
+  });
+  mv.addEventListener('ar-status', e => {
+    if (e.detail.status === 'failed') aviso.textContent = 'A realidade aumentada falhou neste aparelho.';
+  });
   botoes.forEach(b => b.onclick = () => escolher(b.dataset.m));
   escolher('robo');
 </script>
