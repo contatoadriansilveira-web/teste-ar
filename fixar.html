@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fixar no chão</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, sans-serif; background: #0d1b14; color: #fff; text-align: center; min-height: 100vh; }
+  #tela { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+  #aviso { background: rgba(0,0,0,.6); border-radius: 12px; padding: 12px; }
+  button, a { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 14px 22px; background: #ffc83d; color: #222; text-decoration: none; display: inline-block; margin: 4px; }
+  button:disabled { opacity: .4; }
+  label { display: block; background: rgba(0,0,0,.6); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+  input { width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="tela">
+  <p id="aviso">Carregando...</p>
+  <div>
+    <label id="tam" hidden>Altura: <b id="valor">1,2 m</b>
+      <input id="altura" type="range" min="0.3" max="3" step="0.1" value="1.2">
+    </label>
+    <button id="abrir" disabled>📷 Abrir câmera</button>
+    <button id="fixar" hidden disabled>📌 Fixar no chão</button>
+    <button id="sair" hidden>Sair</button>
+    <a id="voltar" href="./">Voltar</a>
+  </div>
+</div>
+
+<script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+  // Para trocar pelo dinossauro, mude o endereço e o nome da animação.
+  const MODELO = 'https://modelviewer.dev/shared-assets/models/RobotExpressive.glb';
+  const ANIMACAO = 'Walking';
+
+  const $ = id => document.getElementById(id);
+  const aviso = $('aviso');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(devicePixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.xr.enabled = true;
+  document.body.prepend(renderer.domElement);
+
+  const cena = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.01, 100);
+  cena.add(new THREE.HemisphereLight(0xffffff, 0x667766, 3));
+
+  const boneco = new THREE.Group();
+  boneco.visible = false;
+  cena.add(boneco);
+
+  const mira = new THREE.Mesh(
+    new THREE.RingGeometry(0.15, 0.2, 32).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x7ee2a8 }));
+  mira.matrixAutoUpdate = false;
+  mira.visible = false;
+  cena.add(mira);
+
+  let alturaOriginal = 1, mixer, fonte, ancora, fixado = false, pedirFixar = false;
+  const relogio = new THREE.Clock();
+
+  function ajustarAltura() {
+    const h = Number($('altura').value);
+    boneco.scale.setScalar(h / alturaOriginal);
+    $('valor').textContent = h.toFixed(1).replace('.', ',') + ' m';
+  }
+  $('altura').oninput = ajustarAltura;
+
+  function virarParaMim() {
+    const p = new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
+    boneco.rotation.y = Math.atan2(p.x - boneco.position.x, p.z - boneco.position.z);
+  }
+
+  const temAR = await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false);
+  if (!temAR) {
+    aviso.textContent = 'Este navegador não permite fixar no chão. Funciona no Chrome de um Android com suporte a AR.';
+  } else {
+    new GLTFLoader().load(MODELO, gltf => {
+      const caixa = new THREE.Box3().setFromObject(gltf.scene);
+      alturaOriginal = caixa.max.y - caixa.min.y;
+      gltf.scene.position.y = -caixa.min.y;
+      boneco.add(gltf.scene);
+      ajustarAltura();
+      const clip = THREE.AnimationClip.findByName(gltf.animations, ANIMACAO);
+      if (clip) { mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(clip).play(); }
+      $('abrir').disabled = false;
+      aviso.textContent = 'Toque em "Abrir câmera".';
+    }, undefined, () => aviso.textContent = 'Não foi possível carregar o modelo.');
+  }
+
+  function tela(naCamera) {
+    $('abrir').hidden = $('voltar').hidden = naCamera;
+    $('fixar').hidden = $('sair').hidden = $('tam').hidden = !naCamera;
+    document.body.style.background = naCamera ? 'transparent' : '';
+  }
+
+  $('abrir').onclick = async () => {
+    try {
+      const sessao = await navigator.xr.requestSession('immersive-ar', {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['dom-overlay', 'anchors'],
+        domOverlay: { root: $('tela') }
+      });
+      renderer.xr.setReferenceSpaceType('local');
+      await renderer.xr.setSession(sessao);
+      tela(true);
+      aviso.textContent = 'Aponte para o chão e mova o celular devagar.';
+      sessao.addEventListener('end', () => {
+        fonte = ancora = null;
+        fixado = pedirFixar = false;
+        boneco.visible = mira.visible = false;
+        $('fixar').textContent = '📌 Fixar no chão';
+        tela(false);
+        aviso.textContent = 'Toque em "Abrir câmera".';
+      });
+      const visor = await sessao.requestReferenceSpace('viewer');
+      fonte = await sessao.requestHitTestSource({ space: visor });
+    } catch (e) {
+      aviso.textContent = 'A câmera não abriu: ' + e.message;
+    }
+  };
+
+  $('sair').onclick = () => renderer.xr.getSession()?.end();
+
+  $('fixar').onclick = () => {
+    if (!fixado) { pedirFixar = true; return; }
+    ancora?.delete();
+    ancora = null;
+    fixado = false;
+    $('fixar').textContent = '📌 Fixar no chão';
+  };
+
+  renderer.setAnimationLoop((_, frame) => {
+    mixer?.update(relogio.getDelta());
+    if (frame && fonte) {
+      const espaco = renderer.xr.getReferenceSpace();
+      if (!fixado) {
+        const toque = frame.getHitTestResults(fonte)[0];
+        const pose = toque?.getPose(espaco);
+        mira.visible = boneco.visible = !!pose;
+        $('fixar').disabled = !pose;
+        if (pose) {
+          mira.matrix.fromArray(pose.transform.matrix);
+          boneco.position.setFromMatrixPosition(mira.matrix);
+          virarParaMim();
+          aviso.textContent = 'Chão encontrado. Toque em "Fixar no chão".';
+          if (pedirFixar) {
+            fixado = true;
+            mira.visible = false;
+            $('fixar').textContent = '↺ Mudar de lugar';
+            toque.createAnchor?.().then(a => { fixado ? ancora = a : a.delete(); }).catch(() => {});
+          }
+        } else {
+          aviso.textContent = 'Procurando o chão... mova o celular devagar.';
+        }
+        pedirFixar = false;
+      } else {
+        const pose = ancora && frame.getPose(ancora.anchorSpace, espaco);
+        if (pose) boneco.position.copy(pose.transform.position);
+        const eu = new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera().matrixWorld);
+        const d = eu.distanceTo(boneco.position).toFixed(1).replace('.', ',');
+        aviso.textContent = `Fixado. Você está a ${d} m. Pode andar em volta.`;
+      }
+    }
+    renderer.render(cena, camera);
+  });
+</script>
+</body>
+</html>
