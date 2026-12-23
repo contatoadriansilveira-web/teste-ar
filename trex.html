@@ -364,7 +364,8 @@
   const MODELO = 'trex.glb';
   const ANIMACAO = 'TRex';
   const DURACAO = 45;
-  const FOCINHO = 6.0; // metros entre os pés e o focinho
+  const PATAS = 0.49; // metros entre a origem do modelo e o meio das patas
+  const FOLGA = 2.1; // distância mínima entre a pessoa e o eixo do corpo
   const COMPRIMENTO = 12.3;
   // Mude para true caso algum celular entregue a imagem da câmera de cabeça para baixo.
   const INVERTER_FUNDO = false;
@@ -407,6 +408,7 @@
   let pedirFoto = false;
   let mixer = null;
   let inicioCrescimento = 0;
+  let tamanhoSuave = 1, ultimoQuadro = 0, mexeuTamanho = -1e9, quadroSombra = 0;
   let timerAviso = 0;
   let avisoTemporarioAtivo = false;
   let rastreamentoPerdido = false;
@@ -421,6 +423,7 @@
     rotuloTamanho.textContent = pct === 100 ? 'Tamanho real, 12,3 m' : `${(COMPRIMENTO * pct / 100).toFixed(1).replace('.', ',')} m`;
   }
   inputTamanho.addEventListener('input', () => {
+    mexeuTamanho = performance.now();
     atualizarRotuloTamanho();
     atualizarEscalaRobo();
   });
@@ -565,13 +568,21 @@
 
   function atualizarEscalaRobo() {
     if (!boneco || estado !== 'fixado') return;
-    const t = Math.min(1, (performance.now() - inicioCrescimento) / 400);
+    const agoraMs = performance.now();
+    const t = Math.min(1, (agoraMs - inicioCrescimento) / 900);
     const progresso = 1 - Math.pow(1 - t, 3);
-    const fator = Number(inputTamanho.value) / 100;
+    // Cresce sempre a partir das patas, que ficam presas no círculo.
+    const alvo = Number(inputTamanho.value) / 100;
+    tamanhoSuave += (alvo - tamanhoSuave) * (1 - Math.exp(-Math.min(100, agoraMs - ultimoQuadro) / 120));
+    if (Math.abs(alvo - tamanhoSuave) < 0.001) tamanhoSuave = alvo;
+    ultimoQuadro = agoraMs;
+    const fator = tamanhoSuave;
+    mira.visible = agoraMs - mexeuTamanho < 1200 && !pedirFoto;
+    if (mira.visible) mira.matrix.makeTranslation(boneco.position.x, boneco.position.y + 0.01, boneco.position.z);
     const escala = Math.max(0.0001, fator * progresso);
     boneco.scale.setScalar(escala);
     const cam = luzSol.shadow.camera, meio = 9 * fator;
-    luzSol.target.position.copy(boneco.localToWorld(new THREE.Vector3(0, 0, -FOCINHO)));
+    luzSol.target.position.copy(boneco.position);
     luzSol.position.copy(luzSol.target.position).add(new THREE.Vector3(4, 14, 5).multiplyScalar(fator));
     if (cam.right !== meio) {
       cam.left = cam.bottom = -meio; cam.right = cam.top = meio;
@@ -597,7 +608,12 @@
       pose.transform.position.z
     );
     const camPos = viewerPose.transform.position;
-    boneco.rotation.set(0, Math.atan2(camPos.x - boneco.position.x, camPos.z - boneco.position.z) + 0.35, 0);
+    // Perto demais, ele fica de lado para a cabeça não passar por cima da pessoa.
+    const dx = camPos.x - boneco.position.x, dz = camPos.z - boneco.position.z, dist = Math.hypot(dx, dz);
+    const giro = dist > 8.5 ? 0.35 : Math.max(0.35, Math.asin(Math.min(1, FOLGA / Math.max(dist, 0.01))));
+    boneco.rotation.set(0, Math.atan2(dx, dz) + giro, 0);
+    tamanhoSuave = Number(inputTamanho.value) / 100;
+    mexeuTamanho = -1e9;
 
     inicioCrescimento = performance.now();
     boneco.scale.setScalar(0.0001);
@@ -788,7 +804,8 @@
     cena.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 0.9));
     luzSol = new THREE.DirectionalLight(0xfff4e2, 2.4);
     luzSol.castShadow = true;
-    luzSol.shadow.mapSize.set(2048, 2048);
+    luzSol.shadow.mapSize.set(1024, 1024);
+    renderer.shadowMap.autoUpdate = false;
     luzSol.shadow.normalBias = 0.03;
     luzSol.shadow.radius = 4;
     cena.add(luzSol, luzSol.target);
@@ -823,15 +840,15 @@
     });
 
     new GLTFLoader().load(MODELO, gltf => {
-      // O círculo marca o focinho: o corpo fica para trás e ninguém aparece dentro dele.
-      gltf.scene.position.z = -(FOCINHO + 0.4);
+      // O círculo marca as patas: é em volta delas que ele cresce e diminui.
+      gltf.scene.position.z = -PATAS;
       gltf.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
       const chao = new THREE.Mesh(
         new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2),
         new THREE.ShadowMaterial({ opacity: 0.45 })
       );
       chao.receiveShadow = true;
-      chao.position.set(0, 0.004, -FOCINHO);
+      chao.position.set(0, 0.004, 0);
       boneco.add(gltf.scene, chao);
 
       const clip = THREE.AnimationClip.findByName(gltf.animations, ANIMACAO) ?? gltf.animations[0];
@@ -970,7 +987,7 @@
 
             if (horizontal) {
               mira.matrix.fromArray(pose.transform.matrix);
-              mostrarAviso('O focinho fica no círculo e o corpo atrás. Toque em OK');
+              mostrarAviso('As patas ficam no círculo. Toque em OK');
               if (pedirFixar) {
                 pedirFixar = false;
                 fixarRobo(toque, pose, viewerPose);
@@ -991,6 +1008,7 @@
         if (estado === 'fixado') atualizarCena(viewerPose?.transform.position);
       }
 
+      renderer.shadowMap.needsUpdate = (quadroSombra++ & 1) === 0;
       renderer.render(cena, camera);
 
       if (pedirFoto) {
