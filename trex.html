@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>T-Rex em tamanho real</title>
+<meta name="theme-color" content="#5d6922">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;600;700&display=swap">
 <style>
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
@@ -282,6 +285,38 @@
     100% { opacity: 0; }
   }
 
+  /* ===== Identidade Vale dos Dinossauros (Canela) ===== */
+  :root { --oliva: #5d6922; --mata: #3f4917; --folha: #829232; --lima: #defa88; }
+  body { font-family: Raleway, system-ui, sans-serif; font-variant-numeric: lining-nums; background: var(--mata); }
+  #tela.modo-inicio { background: linear-gradient(180deg, var(--oliva) 0%, var(--mata) 62%); }
+  #inicio { gap: 16px; }
+  .logo-inicio { width: min(230px, 62vw); height: auto; }
+  .capa { width: 100%; max-height: 38vh; object-fit: contain; background: radial-gradient(closest-side, rgba(222, 250, 136, .42), transparent); }
+  h1 { font-weight: 400; font-size: clamp(1.9rem, 8.4vw, 2.6rem); color: #fff; text-wrap: balance; }
+  .subtitulo { font-size: 1rem; color: #fff; }
+  .status-inicio { color: var(--lima); }
+  button, a.btn { border-radius: 0; font-weight: 600; }
+  .btn-principal, .btn-verde { background: #fff; color: var(--mata); text-transform: uppercase; letter-spacing: .02em; font-size: 1.05rem; }
+  .btn-principal::after { content: '\203A'; font-size: 1.6rem; line-height: .6; font-weight: 400; margin-left: 10px; }
+  .btn-verde:not(:disabled) { background: var(--lima); }
+  .btn-escuro { background: rgba(63, 73, 23, .86); border-color: rgba(255, 255, 255, .28); }
+  .outro { color: #fff; font-size: .95rem; padding: 12px; text-underline-offset: 4px; }
+  model-viewer, .card-foto, .card-foto img, #aviso, #controle-tamanho, #miniatura { border-radius: 0; }
+  #galeria-secao { border-top-color: rgba(222, 250, 136, .35); }
+  #galeria-secao h2 { color: #fff; font-weight: 400; }
+  .btn-salvar { background: #fff; color: var(--mata); }
+  .btn-compartilhar { background: var(--lima); color: var(--mata); }
+  .topo { flex-wrap: wrap; align-items: center; }
+  .logo-ar { width: 116px; height: auto; margin-right: auto; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+  #sair { margin-left: 0; }
+  #aviso { order: 5; flex: 1 0 100%; background: rgba(63, 73, 23, .88); border-color: rgba(222, 250, 136, .4); }
+  #controle-tamanho { background: rgba(63, 73, 23, .86); }
+  #rotulo-tamanho { color: var(--lima); }
+  #tamanho { accent-color: var(--lima); }
+  #miniatura { border-color: #fff; }
+  #disparo { border-radius: 50%; border-color: var(--folha); box-shadow: 0 0 0 4px rgba(63, 73, 23, .6); }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--lima); outline-offset: 2px; }
+
   [hidden] { display: none !important; }
 </style>
 <script type="importmap">
@@ -294,10 +329,13 @@
 <body>
 <div id="tela" class="modo-inicio">
   <section id="inicio">
+    <img class="logo-inicio" src="logo-vale.svg" alt="Vale dos Dinossauros" width="694" height="258">
+    <img class="capa" src="capa-trex.webp" alt="">
     <h1>T-Rex em tamanho real</h1>
     <p id="frase-inicio" class="subtitulo">12,3 metros de comprimento, do tamanho do fóssil Sue. Fique num lugar aberto e aumente o volume.</p>
     <p id="status-inicio" class="status-inicio">Carregando o T-Rex...</p>
     <button id="comecar" class="btn-principal" disabled>Começar</button>
+    <a class="outro" href="ptero.html">Ver o pterossauro</a>
 
     <div id="fallback" hidden>
       <model-viewer
@@ -323,6 +361,7 @@
 
   <section id="hud" hidden>
     <div class="topo">
+      <img class="logo-ar" src="logo-vale.svg" alt="Vale dos Dinossauros" width="694" height="258">
       <p id="aviso" hidden></p>
       <button id="som" class="btn-escuro" aria-label="Ligar ou desligar o som">🔊</button>
       <button id="sair" class="btn-escuro">Sair</button>
@@ -509,6 +548,22 @@
       card.append(img, acoes);
       galeriaEl.appendChild(card);
     }
+  }
+
+  // Marca d'água do parque em todas as fotos.
+  const logoParque = new Image();
+  logoParque.src = 'logo-vale.svg';
+  function desenharMarca(ctx, w, h) {
+    if (!logoParque.complete || !logoParque.naturalWidth) return;
+    const larg = Math.round(Math.min(w, h) * 0.30);
+    const alt = Math.round(larg * 64.61 / 173.62);
+    const margem = Math.round(Math.min(w, h) * 0.045);
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = margem * 0.35;
+    ctx.drawImage(logoParque, w - larg - margem, h - alt - margem, larg, alt);
+    ctx.restore();
   }
 
   function gerarNomeFoto() {
@@ -761,6 +816,7 @@
         imgData.data.set(pixels.subarray(origem, origem + bytesLinha), y * bytesLinha);
       }
       ctx.putImageData(imgData, 0, 0);
+      desenharMarca(ctx, w, h);
 
       dispararClarao();
       canvas2d.toBlob(blob => {
@@ -821,11 +877,11 @@
     mira = new THREE.Group();
     const anel = new THREE.Mesh(
       new THREE.RingGeometry(0.26, 0.30, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x7ee2a8, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xa9d13a, side: THREE.DoubleSide })
     );
     const disco = new THREE.Mesh(
       new THREE.CircleGeometry(0.26, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x7ee2a8, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0xa9d13a, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
     );
     mira.add(anel, disco);
     mira.matrixAutoUpdate = false;
